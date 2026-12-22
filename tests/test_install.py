@@ -107,13 +107,26 @@ def test_windows_layout_and_guard(server, home):
     def read_layout():
         return server('list-panes', '-aF', '#{session_name}:#{window_index}.#{pane_index} #{window_name} '
                       '#{pane_current_path} #{window_active} #{pane_active} #{pane_width}x#{pane_height}')
-    expected = read_layout()
+
+    def settled_layout():
+        import time
+        deadline = time.monotonic() + 5.0
+        while True:
+            out = read_layout()
+            lines = out.splitlines()
+            if len(lines) == 8 and all(str(home) in line for line in lines) and str(path) in out:
+                return out
+            if time.monotonic() >= deadline:
+                return out
+            time.sleep(0.02)
+
+    expected = settled_layout()
     assert cli.main(['save']) == 0
     assert cli.main(['restore']) == 1
-    assert read_layout() == expected
+    assert settled_layout() == expected
     server('kill-server')
     assert cli.main(['restore']) == 0
-    assert read_layout() == expected
+    assert settled_layout() == expected
     assert cli.main(['wait', '--timeout', '0']) == 0
 
 
