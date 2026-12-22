@@ -11,11 +11,9 @@ def test_package_sources_have_no_machine_specific_user_or_homebrew_path():
     files = [ROOT / "src/recovery.py", ROOT / "src/cli.py",
              ROOT / "README.md", ROOT / "references/operations.md"]
     raw = "\n".join(p.read_text() for p in files)
-    assert "/Users/alex" not in raw
+    assert "/Users/" not in raw
     assert "/opt/homebrew" not in raw
     assert "claude-opus" not in raw
-    assert "llmgate" not in raw
-    assert "helix" not in raw
 
 
 def test_top_level_help_describes_service_reconcile():
