@@ -1,0 +1,48 @@
+#!/bin/bash
+set -u
+
+TMUXR=${TMUXR_BIN:-$HOME/.local/bin/tmuxr}
+STATE=${TMUXR_WATCHDOG_STATE:-$HOME/.local/share/tmuxr/watchdog.failed}
+NOTIFIER=${TMUXR_NOTIFIER:-/opt/homebrew/bin/terminal-notifier}
+OUTPUT=$($TMUXR doctor --strict 2>&1)
+STATUS=$?
+
+if [ "$STATUS" -eq 0 ]; then
+  rm -f "$STATE"
+  exit 0
+fi
+
+mkdir -p "$(dirname "$STATE")"
+DETAIL=$(printf '%s\n' "$OUTPUT" | grep '^FAIL ' | head -1)
+[ -n "$DETAIL" ] || DETAIL="tmuxr doctor exited $STATUS"
+
+# Fingerprint the failure class, not its volatile numbers: age=NNNs changes
+# every check, so hashing the raw detail would re-alert each cycle.
+FINGERPRINT=$(printf '%s' "$DETAIL" | sed -E 's/[0-9]+/N/g' | shasum -a 256 | cut -d ' ' -f 1)
+
+# Alert only when the same failure class persists across consecutive checks:
+# a single self-healing reconcile blip must not page the user. State layout is
+# "<fingerprint> <count>"; a legacy bare-hex state counts as one prior failure.
+PREVIOUS="" COUNT=1
+if [ -f "$STATE" ]; then
+	PREVIOUS=$(awk 'NR==1{print $1}' "$STATE" 2>/dev/null || true)
+	COUNT=$(awk 'NR==1{print $2}' "$STATE" 2>/dev/null || true)
+	case "$COUNT" in
+	'' | *[!0-9]*) COUNT=1 ;;
+	*) COUNT=$((COUNT + 1)) ;;
+	esac
+	[ "$PREVIOUS" = "$FINGERPRINT" ] || COUNT=1
+fi
+printf '%s %s\n' "$FINGERPRINT" "$COUNT" >"$STATE"
+# Alert exactly once per incident: at the first sustained confirmation (2).
+[ "$COUNT" -eq 2 ] || exit "$STATUS"
+
+MESSAGE="tmuxr recovery unhealthy: $DETAIL"
+if command -v tmux >/dev/null 2>&1 && tmux list-sessions >/dev/null 2>&1; then
+  tmux display-message -d 15000 "$MESSAGE" 2>/dev/null || true
+fi
+if [ -x "$NOTIFIER" ]; then
+  "$NOTIFIER" -title "tmuxr recovery failure" -message "$DETAIL" -sound default >/dev/null 2>&1 || true
+fi
+printf '%s\n' "$MESSAGE" >&2
+exit "$STATUS"
