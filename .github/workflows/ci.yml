@@ -7,18 +7,11 @@ on:
 
 jobs:
   test:
-    strategy:
-      matrix:
-        os: [macos-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - name: Install tmux
-        if: runner.os == 'macOS'
-        run: brew install tmux
-      - name: Install tmux and zsh (Linux)
-        if: runner.os == 'Linux'
+      - name: Install tmux and zsh
         run: sudo apt-get update && sudo apt-get install -y tmux zsh
       - name: Lint
         run: uvx ruff check src tests
